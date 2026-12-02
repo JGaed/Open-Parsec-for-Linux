@@ -14,7 +14,7 @@ This version uses Parsec services and requires a Parsec account. Use the officia
 
 ## Install
 
-The guided installer targets **Ubuntu 24.04–26.x on x86_64**, with a graphical session and systemd. GPU drivers must already provide Vulkan and a supported hardware encoder. This is experimental: the installer accepts these Ubuntu versions, but that does not establish compatibility with every GPU or desktop combination.
+The guided installer targets **Ubuntu 24.04–26.x and Fedora on x86_64**, with a graphical session and systemd. GPU drivers must already provide Vulkan and a supported hardware encoder; on some AMD/Intel cards a freeworld driver is needed (see below). This is experimental: the installer accepts these distributions, but that does not establish compatibility with every GPU or desktop combination.
 
 1. Download the [0.1.1 archive](https://github.com/cottarts/Open-Parsec-for-Linux/releases/download/v0.1.1/open-parsec-0.1.1-linux-x86_64.tar.gz) and [SHA256SUMS](SHA256SUMS) into the same directory.
 2. Verify, extract and check the platform:
@@ -26,15 +26,45 @@ cd open-parsec-0.1.1
 ./install.sh --check
 ```
 
-3. From a terminal in your desktop session, run `./install.sh` as your normal user. It asks for sudo when needed, installs dependencies, guides Parsec sign-in and enables the host service and session interface. Binaries are included; a Rust compiler is not required for this archive.
+3. From a terminal in your desktop session, run `./install.sh` as your normal user. It asks for sudo when needed, installs dependencies and guides Parsec sign-in. Nothing starts at boot: launch **Open Parsec** from the application menu and use **Start hosting**. Binaries are included; a Rust compiler is not required for this archive.
 
-The checksum detects changes or download corruption; it is not an independent proof of publisher identity. The installer does not replace GPU drivers or enable desktop auto-login.
+The checksum detects changes or download corruption; it is not an independent proof of publisher identity. The installer does not enable desktop auto-login.
 
 See [installation and troubleshooting](docs/INSTALL.md) before installation, and [security guidance](SECURITY.md) before sharing logs.
 
+## Optional: hardware H.264/HEVC encoding (Fedora)
+
+Fedora's stock Mesa may not expose H.264/HEVC **encode** on some AMD/Intel GPUs (notably RDNA4, which offers AV1 encode only). In that case every connection ends with `no encoder for codec=H264`. Enable the RPM Fusion freeworld repository and either rerun the installer with `./install.sh --freeworld` or install the driver directly:
+
+```sh
+sudo dnf install mesa-va-drivers-freeworld.x86_64
+vainfo | grep -E 'H264.*EncSlice|HEVC.*EncSlice'   # should list encode entrypoints
+sudo systemctl restart open-parsecd.service
+```
+
+This adds only the VA-API media driver; it does not replace the OpenGL/Vulkan drivers used by games, and it uses the same Mesa version as Fedora's packages, not an older one. Because it pins the Mesa version, it can briefly delay Mesa updates until RPM Fusion rebuilds it.
+
+To revert:
+
+```sh
+sudo dnf remove mesa-va-drivers-freeworld
+sudo dnf distro-sync
+sudo systemctl restart open-parsecd.service
+```
+
+See [installation and troubleshooting](docs/INSTALL.md) for details.
+
+## Per-app audio (optional)
+
+Stream only chosen applications instead of the whole output: **Open Parsec → Audio**, enable **Stream only the apps selected below**, and tick the apps the guest should hear. Leave TeamSpeak unticked so the other end does not hear itself; the desk still hears the mix through a loopback. Uses a private `openparsec_mix` sink and is torn down on quit.
+
+## Remote input (optional)
+
+In **Sessions**, each connected client shows **Kbd**, **Mouse** and **Pad** switches. Unchecking one denies that input immediately; the client keeps receiving video and the desk keeps its own devices. Recheck it to allow control again. The switches show what the client asked for when it joined.
+
 ## Use and develop
 
-Closing the interface keeps its indicator active. Quitting the interface leaves the host service running. Use the launcher or the indicator's **Show Open Parsec** action to reopen the window.
+Closing the interface keeps its indicator active. Quitting the interface stops hosting and removes the indicator. Use the launcher or the indicator's **Show Open Parsec** action to reopen the window.
 
 **This repository distributes an archive.** The application source, bundled binaries and upstream documentation are inside it; cloning this repository alone does not create an application source checkout. After extracting, run these commands from `open-parsec-0.1.1`:
 
